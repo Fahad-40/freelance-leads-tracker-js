@@ -16,11 +16,33 @@ const platformDisplay = document.querySelector(".js-platform-chart-empty");
 const cardEditBtn = document.querySelector(".js-edit-btn");
 const htmlTag = document.querySelector(".html-tag");
 const colorModeChanger = document.querySelector(".fa-circle-half-stroke");
+const statusChartEl = document.getElementById("statusChart");
+const platformChartEl = document.getElementById("platformChart");
+const emptyState = document.querySelector(".js-empty-state");
+const viewAllBtn = document.querySelector(".js-view-all-btn");
+
+const baseClasses =
+    "filter-btn font-sans text-xs tracking-widest uppercase px-5 py-2.5 rounded-sm transition-all";
+
+const activeClasses =
+    "bg-light-textPrimary dark:bg-dark-textPrimary text-light-bg dark:text-dark-bg border border-transparent";
+
+const inactiveClasses =
+    "bg-transparent text-light-textSecondary dark:text-dark-textSecondary border border-light-border dark:border-dark-border hover:bg-light-textPrimary/5 dark:hover:bg-white/5";
+
+
+let statusChart;
+let platformChart;
+
+let currentSearch = "";
+let currentPlatform = "all";
+let currentStatus = "all";
+
 
 const currentPage = document.body.dataset.page;
-const DASHBOARD_LIMIT = 6; 
+const DASHBOARD_LIMIT = 6;
 
-let colorMode = localStorage.getItem("mode");
+let colorMode = localStorage.getItem("mode") || "dark";
 colorModeChanger.addEventListener("click", () => {
     if (htmlTag.classList.contains("dark")) {
         htmlTag.classList.remove("dark");
@@ -60,7 +82,7 @@ let statusStyles = {
 
 let leadsArray = JSON.parse(localStorage.getItem("LSleadsArray")) || [];
 
-renderCards(leadsArray);
+applyFilters()
 function saveToLS() {
     localStorage.setItem("LSleadsArray", JSON.stringify(leadsArray));
 }
@@ -188,18 +210,7 @@ detailBackdrop.addEventListener("click", (e) => {
 
 renderCards(leadsArray);
 
-let currentSearch = "";
-let currentPlatform = "all";
-let currentStatus = "all";
 
-const baseClasses =
-    "filter-btn font-sans text-xs tracking-widest uppercase px-5 py-2.5 rounded-sm transition-all";
-
-const activeClasses =
-    "bg-light-textPrimary dark:bg-dark-textPrimary text-light-bg dark:text-dark-bg border border-transparent";
-
-const inactiveClasses =
-    "bg-transparent text-light-textSecondary dark:text-dark-textSecondary border border-light-border dark:border-dark-border hover:bg-light-textPrimary/5 dark:hover:bg-white/5";
 
 
 function updatedActiveFilters() {
@@ -210,18 +221,48 @@ function updatedActiveFilters() {
 }
 function applyFilters() {
     let filtered = leadsArray.filter((lead) => {
-        let matchesSearch = lead.clientName.toLowerCase().includes(currentSearch.toLowerCase())
+        let matchesSearch = lead.clientName.toLowerCase().includes(currentSearch.toLowerCase());
+        let matchesPlatform = currentPlatform === "all" || lead.platform.toLowerCase() === currentPlatform;
         let matchesStatus = currentStatus === "all" || lead.leadStatus === currentStatus;
-        return matchesSearch && matchesStatus;
-    })
-    filtered.sort((a,b) => {
-        return b.openedTime - a.openedTime
+        return matchesSearch && matchesPlatform && matchesStatus;
     });
 
-    renderCards(filtered)
+    filtered.sort((a, b) => b.openedTime - a.openedTime);
+
+    if (filtered.length === 0) {
+        leadsContainer.classList.add("hidden");
+        if (emptyState) {
+            emptyState.classList.remove("hidden");
+            emptyState.classList.add("flex");
+        }
+    } else {
+        leadsContainer.classList.remove("hidden");
+        if (emptyState) {
+            emptyState.classList.add("hidden");
+            emptyState.classList.remove("flex");
+        }
+    }
+
+    // 2. "View All Leads" button sirf tab dikhayein jab dashboard par leads > 6 hon
+    if (viewAllBtn) {
+        if (currentPage === "dashboard" && filtered.length > DASHBOARD_LIMIT) {
+            viewAllBtn.parentElement.classList.remove("hidden");
+            viewAllBtn.parentElement.classList.add("flex");
+        } else {
+            viewAllBtn.parentElement.classList.add("hidden");
+            viewAllBtn.parentElement.classList.remove("flex");
+        }
+    }
+
+    let toShow = filtered;
+    if (currentPage === "dashboard") {
+        toShow = filtered.slice(0, DASHBOARD_LIMIT);
+        renderCharts();
+    }
+
+    renderCards(toShow);
     renderStats();
-    renderCharts()
-    updatedActiveFilters()
+    updatedActiveFilters();
 }
 
 function renderCards(leadsArray) {
@@ -394,7 +435,7 @@ leadsContainer.addEventListener("change", (e) => {
 
         clickedCardDropdown.leadStatus = changedValue;
         saveToLS();
-        renderCards(leadsArray);
+        applyFilters()
         renderStats()
         renderCharts()
     }
@@ -409,7 +450,7 @@ statusFilter.addEventListener("click", (e) => {
     applyFilters();
 })
 
-searchInput.addEventListener("click", (e) => {
+searchInput.addEventListener("input", (e) => {
     currentSearch = e.target.value;
     applyFilters();
 })
@@ -436,19 +477,14 @@ searchInput.addEventListener("click", (e) => {
 //     return renderCards(filteredArray)
 // }
 
-const statusChartEl = document.getElementById("statusChart");
-const platformChartEl = document.getElementById("platformChart");
-let statusChart;
-let platformChart;
-
-if (leadsArray.length === 0) {
-    chartDisplay.textContent = "No Data yet"
-    platformDisplay.textContent = "No Data yet"
+if (currentPage === "dashboard") {
+    if (leadsArray.length === 0) {
+        if(chartDisplay) chartDisplay.textContent = "No Data yet"
+        if(platformDisplay) platformDisplay.textContent = "No Data yet"
+    } else {
+        renderCharts();
+    }
 }
-else {
-    renderCharts()
-}
-
 function renderCharts() {
     const statuses = ["pending", "contacted", "won", "lost"];
 
